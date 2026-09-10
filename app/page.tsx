@@ -36,7 +36,6 @@ import {
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -93,6 +92,18 @@ type DeepAnswers = {
   monthlySpend: number;
 };
 type PolicyKey = "power" | "efficiency" | "transport" | "methane" | "nature";
+type PolicyResource = { label: string; kind: "Party" | "Organisation" | "Petition" | "Independent"; href: string };
+type Policy = { title: string; sector: string; impact: string; detail: string; links?: PolicyResource[] };
+type SuggestedAction = {
+  id: string;
+  title: string;
+  horizon: string;
+  why: string;
+  firstStep: string;
+  signal: string;
+};
+
+const ATMOSFAIR_EURO_PER_TONNE = 30;
 
 const categoryColors = ["#c9f45a", "#f2b35f", "#e4775f", "#77c7b6", "#9b8be8", "#d8d2b7"];
 
@@ -165,38 +176,122 @@ const organisationOptions = ["Atmosfair", "Greenpeace", "Ecosia", "Other"];
 
 const petitions = [
   {
+    id: "wwf-energy",
+    title: "Defend Germany's clean-energy transition",
+    organiser: "WWF Germany",
+    description: "Calls on the German government to keep renewables, grids and efficiency at the centre of energy policy.",
+    why: "It addresses near-term rules that shape investment in power and infrastructure.",
+    caution: "The demand is broad. A signature shows support, but does not prove a specific policy changed.",
+    target: "German federal government",
+    leverage: "High, broad",
+    href: "https://mitmachen.wwf.de/klima-kahlschlag",
+    theme: "Energy policy",
+  },
+  {
+    id: "heating-law",
+    title: "Protect heating and building climate targets",
+    organiser: "Fridays for Future via WeAct",
+    description: "Asks SPD decision-makers not to weaken climate requirements in Germany's building-modernisation law.",
+    why: "Heating rules affect millions of long-lived boilers, renovations and household energy costs.",
+    caution: "The legal draft can change. The campaign presents one side of a contested cost and technology debate.",
+    target: "SPD leadership and federal lawmakers",
+    leverage: "High, time-sensitive",
+    href: "https://weact.campact.de/petitions/reiches-heizhorror-stoppen-klimaziele-schutzen",
+    theme: "Buildings + heat",
+  },
+  {
+    id: "data-centres",
+    title: "Require efficient, climate-safe data centres",
+    organiser: "Civil-society campaign via WeAct",
+    description: "Calls for binding efficiency, renewable-energy and heat-reuse rules for rapidly growing data centres.",
+    why: "It focuses on a specific sector and a concrete regulatory lever rather than individual AI use.",
+    caution: "Its framing is confrontational, and sector-specific rules are only one part of electricity-system policy.",
+    target: "German federal government",
+    leverage: "Focused",
+    href: "https://weact.campact.de/petitions/klimaschutz-statt-ki-wahn",
+    theme: "Digital infrastructure",
+  },
+  {
+    id: "climate-emergency",
+    title: "Treat the climate crisis as an emergency",
+    organiser: "Greenpeace Germany",
+    description: "Combines fossil phase-out, nature protection and municipal adaptation funding in one national appeal.",
+    why: "It connects emissions cuts with resilience and local protection from heat and floods.",
+    caution: "Several large demands are bundled together, so success and accountability are hard to attribute.",
+    target: "German federal government",
+    leverage: "High, broad",
+    href: "https://act.greenpeace.de/klimanotstand",
+    theme: "Mitigation + adaptation",
+  },
+  {
     id: "water",
-    title: "Protect clean water",
-    description: "Ask Germany to strengthen fertilizer rules and protect groundwater and the Baltic Sea.",
+    title: "Protect clean water from excess fertiliser",
+    organiser: "Greenpeace Germany",
+    description: "Asks Germany to strengthen fertiliser rules and protect groundwater and the Baltic Sea.",
+    why: "Agricultural rules can deliver water, nature and greenhouse-gas co-benefits at the same time.",
+    caution: "The direct case is water and ecosystem protection. Its climate effect is important but indirect.",
+    target: "German federal government",
+    leverage: "Medium, specific",
     href: "https://act.greenpeace.de/wasser-schuetzen",
     theme: "Water + agriculture",
   },
   {
-    id: "wealth-tax",
-    title: "Tax extreme wealth for climate action",
-    description: "Support a German billionaire tax designed to help finance climate protection and public services.",
-    href: "https://act.greenpeace.de/milliardaerssteuer",
-    theme: "Climate finance",
-  },
-  {
-    id: "vw-case",
-    title: "Support the climate case against VW",
-    description: "Back the call for Volkswagen to move faster away from combustion-engine vehicles.",
-    href: "https://act.greenpeace.de/vw-klage",
-    theme: "Clean transport",
+    id: "motorway-budget",
+    title: "Keep climate funds away from new motorways",
+    organiser: "Community campaign via WeAct",
+    description: "Opposes using climate-budget money for new motorway construction and asks for cleaner transport investment.",
+    why: "Public budgets lock in infrastructure and travel patterns for decades.",
+    caution: "Check the live budget text. Campaign claims and the final parliamentary decision can diverge.",
+    target: "German transport and budget policy",
+    leverage: "High, budget lever",
+    href: "https://weact.campact.de/petitions/schutzt-die-klima-milliarden-keine-haushaltstricks-fur-neue-autobahnen",
+    theme: "Transport spending",
   },
 ];
 
-const countryPolicies: Record<string, Array<{ title: string; sector: string; impact: string; detail: string }>> = {
+const countryPolicies: Record<string, Policy[]> = {
   Global: [
     { title: "Clean power buildout", sector: "Energy", impact: "Very high", detail: "Scale zero-carbon electricity while retiring unabated coal." },
     { title: "Methane action", sector: "Short-lived gases", impact: "Very high", detail: "Cut fossil leaks, waste emissions and agricultural methane." },
     { title: "Efficiency first", sector: "Demand", impact: "High", detail: "Use less energy in buildings, industry and transport." },
   ],
   Germany: [
-    { title: "Grid, wind and solar", sector: "Power", impact: "High", detail: "Accelerate permits, storage and transmission for clean electricity." },
-    { title: "Clean heat at scale", sector: "Buildings", impact: "High", detail: "Renovate buildings and replace fossil heating with efficient systems." },
-    { title: "Shift everyday travel", sector: "Transport", impact: "High", detail: "Combine electrification with rail, transit, cycling and fewer vehicle kilometres." },
+    {
+      title: "Grid, wind and solar",
+      sector: "Power",
+      impact: "High",
+      detail: "Accelerate permits, storage and transmission for clean electricity.",
+      links: [
+        { label: "CDU energy and climate", kind: "Party", href: "https://www.cdu.de/themen/energie-und-klima/" },
+        { label: "Greens 2025 programme", kind: "Party", href: "https://www.gruene.de/artikel/zusammen-wachsen" },
+        { label: "Agora power analysis", kind: "Organisation", href: "https://www.agora-energiewende.de/publikationen/mit-wind-und-sonne-unabhaengig-von-gas-und-oel-werden" },
+        { label: "WWF energy appeal", kind: "Petition", href: "https://mitmachen.wwf.de/klima-kahlschlag" },
+      ],
+    },
+    {
+      title: "Clean heat at scale",
+      sector: "Buildings",
+      impact: "High",
+      detail: "Renovate buildings and replace fossil heating with efficient systems.",
+      links: [
+        { label: "SPD 2025 programme", kind: "Party", href: "https://www.spd.de/bundestagswahl/programm/uebersicht/iii-beschaeftigte-und-ihre-familien-entlasten" },
+        { label: "Die Linke 2025 programme", kind: "Party", href: "https://www.die-linke.de/bundestagswahl-2025/wahlprogramm/" },
+        { label: "Consumer heat-pump guide", kind: "Independent", href: "https://www.verbraucherzentrale.de/waermepumpe-kosten-foerderung-installation-schritt-fuer-schritt-erklaert-27199" },
+        { label: "FFF heating petition", kind: "Petition", href: "https://weact.campact.de/petitions/reiches-heizhorror-stoppen-klimaziele-schutzen" },
+      ],
+    },
+    {
+      title: "Shift everyday travel",
+      sector: "Transport",
+      impact: "High",
+      detail: "Combine electrification with rail, transit, cycling and fewer vehicle kilometres.",
+      links: [
+        { label: "FDP 2025 programme", kind: "Party", href: "https://www.fdp.de/das-wahlprogramm-der-freien-demokraten-zur-bundestagswahl-2025" },
+        { label: "Greens 2025 programme", kind: "Party", href: "https://www.gruene.de/artikel/zusammen-wachsen" },
+        { label: "VCD mobility work", kind: "Organisation", href: "https://www.vcd.org/startseite/klimafreundliche-mobilitaet" },
+        { label: "Motorway-budget petition", kind: "Petition", href: "https://weact.campact.de/petitions/schutzt-die-klima-milliarden-keine-haushaltstricks-fur-neue-autobahnen" },
+      ],
+    },
   ],
   "United States": [
     { title: "Clean electricity standard", sector: "Power", impact: "Very high", detail: "Replace coal and gas generation with clean supply and firm capacity." },
@@ -223,36 +318,36 @@ const policyLabels: Record<PolicyKey, { label: string; hint: string; coefficient
   nature: { label: "Protect ecosystems", hint: "End deforestation and restore land", coefficient: 0.12 },
 };
 
-const actionLibrary: Record<string, Array<{ id: string; title: string; detail: string }>> = {
+const actionLibrary: Record<string, SuggestedAction[]> = {
   Home: [
-    { id: "home-heat", title: "Turn heating down by 1°C", detail: "A small temperature change can reduce heating demand." },
-    { id: "home-power", title: "Choose verified green power", detail: "Check whether your tariff adds renewable capacity." },
-    { id: "home-audit", title: "Find your biggest heat leak", detail: "Inspect windows, roof and heating controls before buying technology." },
+    { id: "home-heat", title: "Run a 7-day heating check", horizon: "This week", why: "Heating often dominates home emissions, but the useful lever depends on your building.", firstStep: "Note thermostat settings and the heat meter at the same time for seven days.", signal: "Daily kWh or fuel use plus a comfort note." },
+    { id: "home-power", title: "Compare a green tariff properly", horizon: "30 minutes", why: "A tariff label is useful only when its sourcing and additional impact are clear.", firstStep: "Collect annual kWh, current price and the provider's renewable-energy label.", signal: "One comparable offer with price, label and sourcing saved." },
+    { id: "home-audit", title: "Book an independent energy check", horizon: "This month", why: "A diagnosis can rank insulation, controls and heating upgrades before you spend heavily.", firstStep: "Find a consumer-centre or certified local energy consultation.", signal: "A written top-three list with cost and expected energy effect." },
   ],
   Mobility: [
-    { id: "mobility-carfree", title: "Plan one car-free day each week", detail: "Replace the easiest repeat journey first." },
-    { id: "mobility-rail", title: "Compare rail before driving", detail: "Use time, cost and emissions together when choosing." },
-    { id: "mobility-bike", title: "Try an e-bike route", detail: "Test a practical commute before changing your routine." },
+    { id: "mobility-carfree", title: "Replace one repeat car route", horizon: "4-week test", why: "A repeatable route matters more than a one-off symbolic trip.", firstStep: "Choose the easiest weekly journey and plan the transit, walking or cycling version.", signal: "Kilometres not driven across four weeks." },
+    { id: "mobility-rail", title: "Run a door-to-door rail comparison", horizon: "Next 3 trips", why: "Time, transfers and price decide whether a lower-car routine actually lasts.", firstStep: "Compare the full journey before booking your next three medium-distance trips.", signal: "A saved table of total time, cost and chosen mode." },
+    { id: "mobility-bike", title: "Test one bike or e-bike route twice", horizon: "This week", why: "A real trial exposes safety, weather and storage barriers that a checklist misses.", firstStep: "Choose a practical destination and ride there once off-peak, then once normally.", signal: "Actual travel time and the one barrier you need to solve." },
   ],
   Flights: [
-    { id: "flight-rail", title: "Replace one short flight", detail: "Check overnight and high-speed rail alternatives." },
-    { id: "flight-combine", title: "Combine distant trips", detail: "Fewer, longer visits can reduce repeated flights." },
-    { id: "flight-budget", title: "Set an annual flight budget", detail: "Decide before booking pressure appears." },
+    { id: "flight-budget", title: "Set a flight budget before booking", horizon: "Today", why: "A pre-commitment is more useful than deciding under time or price pressure.", firstStep: "Write down the maximum return flights you accept for the next 12 months.", signal: "A dated annual budget and remaining trips." },
+    { id: "flight-rail", title: "Replace the next sub-700 km flight", horizon: "Next booking", why: "Shorter routes often have workable rail alternatives and high airport overhead.", firstStep: "Compare door-to-door rail and air time before purchase.", signal: "Booking choice plus total journey time and price." },
+    { id: "flight-combine", title: "Combine long-distance visits", horizon: "This year", why: "Fewer return journeys can reduce flight demand without eliminating important travel.", firstStep: "Map planned long-distance trips and look for two that can become one longer visit.", signal: "Return flights removed from the plan." },
   ],
   Food: [
-    { id: "food-plant", title: "Make five meals plant-first", detail: "Change repeat meals instead of chasing perfection." },
-    { id: "food-beef", title: "Swap one beef meal", detail: "Target higher-impact foods first." },
-    { id: "food-waste", title: "Plan a leftovers evening", detail: "Prevent avoidable food waste each week." },
+    { id: "food-plant", title: "Choose three repeat meals plant-first", horizon: "4-week test", why: "Changing meals you repeat can outlast a short challenge.", firstStep: "Pick breakfast, lunch or dinner recipes you already like and make the plant version easy.", signal: "Number of plant-first repeats over four weeks." },
+    { id: "food-beef", title: "Cut beef and lamb first", horizon: "This month", why: "Targeting higher-impact foods is clearer than treating every food swap as equal.", firstStep: "Set a realistic weekly cap and plan substitutes before shopping.", signal: "Weekly servings compared with your starting week." },
+    { id: "food-waste", title: "Measure avoidable food waste", horizon: "7 days", why: "You need to know what is discarded before buying gadgets or changing every meal.", firstStep: "Weigh or photograph edible food you throw away for one week.", signal: "A weekly total and the top repeated waste item." },
   ],
   Things: [
-    { id: "things-pause", title: "Use a 7-day purchase pause", detail: "Wait before buying non-essential new items." },
-    { id: "things-repair", title: "Repair one item", detail: "Extend the life of something you already own." },
-    { id: "things-used", title: "Search second-hand first", detail: "Try used markets before purchasing new." },
+    { id: "things-pause", title: "Try a 30-day no-new-items experiment", horizon: "30 days", why: "A want list reveals which purchases disappear when urgency passes.", firstStep: "Put every non-essential item on a dated list instead of buying it immediately.", signal: "Purchases avoided, delayed and still wanted after 30 days." },
+    { id: "things-repair", title: "Repair one useful item", horizon: "This month", why: "Extending product life is concrete when the item genuinely returns to use.", firstStep: "Get one repair quote or attend a repair café.", signal: "Repair receipt or months of expected extra use." },
+    { id: "things-used", title: "Search second-hand before new", horizon: "Next purchase", why: "A specific purchasing rule is easier to follow than a generic intention.", firstStep: "Check three used listings before buying the next durable item.", signal: "Price, condition and final choice recorded." },
   ],
   "Shared services": [
-    { id: "shared-policy", title: "Support one structural policy", detail: "Public systems shape choices available to everyone." },
-    { id: "shared-local", title: "Join a local climate group", detail: "Collective action can change institutions." },
-    { id: "shared-vote", title: "Check representatives' climate records", detail: "Track promises and implementation separately." },
+    { id: "shared-policy", title: "Write about one live policy decision", horizon: "This week", why: "A timed request tied to a real decision is clearer than generic awareness.", firstStep: "Choose one bill, budget or local vote and email the responsible representative.", signal: "Bill number, sent message and any response saved." },
+    { id: "shared-local", title: "Attend one local group meeting", horizon: "This month", why: "Collective work can affect institutions and infrastructure beyond personal consumption.", firstStep: "Choose one local group and attend before deciding whether to join.", signal: "Meeting date and one concrete follow-up task." },
+    { id: "shared-vote", title: "Compare a party promise with delivery", horizon: "45 minutes", why: "Manifestos show stated positions, while votes and implementation show what happened.", firstStep: "Pick one policy and read both the party position and its parliamentary record.", signal: "Two source links and a one-sentence conclusion." },
   ],
 };
 
@@ -319,6 +414,15 @@ function formatDate(value: string) {
   }
 }
 
+function formatEuro(value: number, digits = 0) {
+  return new Intl.NumberFormat("en-GB", {
+    style: "currency",
+    currency: "EUR",
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(value);
+}
+
 function makeId() {
   return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
 }
@@ -338,7 +442,7 @@ export default function Home() {
   const [amount, setAmount] = useState(15);
   const [contributionDate, setContributionDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [certificateName, setCertificateName] = useState("");
-  const [policyCountry, setPolicyCountry] = useState("Global");
+  const [policyCountry, setPolicyCountry] = useState("Germany");
   const [policyLevels, setPolicyLevels] = useState<Record<PolicyKey, number>>({
     power: 35,
     efficiency: 25,
@@ -433,7 +537,7 @@ export default function Home() {
       amount,
       date: contributionDate,
       certificateName,
-      quantifiedKg: organisation === "Atmosfair" ? (amount / 30) * 1000 : null,
+      quantifiedKg: organisation === "Atmosfair" ? (amount / ATMOSFAIR_EURO_PER_TONNE) * 1000 : null,
       status: certificateName ? "Evidence attached" : "Self-reported",
     });
     setContributionOpen(false);
@@ -525,7 +629,7 @@ export default function Home() {
           amount: euro,
           date,
           certificateName: certificate,
-          quantifiedKg: org === "Atmosfair" ? (euro / 30) * 1000 : null,
+          quantifiedKg: org === "Atmosfair" ? (euro / ATMOSFAIR_EURO_PER_TONNE) * 1000 : null,
           status: certificate ? "Evidence attached" : "Self-reported",
         });
         changeView("impact");
@@ -535,7 +639,7 @@ export default function Home() {
     register({
       name: "record_civic_action",
       title: "Record civic action",
-      description: "Mark one of the visible Greenpeace petition links as completed or incomplete without assigning carbon savings.",
+      description: "Record one of the visible curated climate petitions as signed or not signed without assigning carbon savings.",
       inputSchema: {
         type: "object",
         properties: {
@@ -587,8 +691,6 @@ export default function Home() {
               quantifiedKg={quantifiedKg}
               evidenceCount={evidenceCount}
               suggestedActions={suggestedActions}
-              completedActions={completedActions}
-              onToggleAction={toggleCompleted}
               onOpenContribution={() => setContributionOpen(true)}
               onRemoveContribution={(id) => {
                 setContributions((current) => current.filter((item) => item.id !== id));
@@ -676,7 +778,7 @@ function MethodDialog() {
           </section>
           <section>
             <h3>Contributions</h3>
-            <p>Only Atmosfair receives a money-to-CO₂ estimate because it currently publishes €30 per tonne. The app labels this as funded climate impact and never subtracts it from your footprint.</p>
+            <p>Only Atmosfair receives a money-to-CO₂ estimate because it currently publishes €30 per tonne. The 1× and 2× figures are funding budgets, not proof of neutralisation, carbon neutrality or atmospheric removal. Contributions are never subtracted from your footprint.</p>
           </section>
           <section>
             <h3>Policy scenario</h3>
@@ -889,9 +991,59 @@ function ResultPanel({ categories, total, confidence }: { categories: FootprintC
         <div><strong>{total.toFixed(1)}</strong><span>t CO₂e / year</span></div>
       </div>
       <p className="result-copy">Your largest estimated source is <strong>{largest.label.toLowerCase()}</strong>. Start there for the clearest reduction path.</p>
+      <FundingBudget tonnes={total} compact />
       <CategoryBars categories={categories} />
       <p className="fine-print">Educational estimate, not a verified emissions inventory. Shared services are shown separately from lifestyle choices.</p>
     </aside>
+  );
+}
+
+function FundingBudget({
+  tonnes,
+  quantifiedKg = 0,
+  compact = false,
+  onOpenContribution,
+}: {
+  tonnes: number;
+  quantifiedKg?: number;
+  compact?: boolean;
+  onOpenContribution?: () => void;
+}) {
+  const oneYear = tonnes * ATMOSFAIR_EURO_PER_TONNE;
+  const twoYears = oneYear * 2;
+  const quantifiedEuro = (quantifiedKg / 1000) * ATMOSFAIR_EURO_PER_TONNE;
+  const remainingOneYear = Math.max(0, oneYear - quantifiedEuro);
+  return (
+    <section className={`funding-budget ${compact ? "compact" : ""}`} aria-label="Climate funding budget">
+      <div className="funding-heading">
+        <div><p className="eyebrow">What funding could cost</p><h3>Match the estimate, or fund twice it</h3></div>
+        {!compact && <span className="ledger-status">€{ATMOSFAIR_EURO_PER_TONNE} / tonne</span>}
+      </div>
+      <div className="funding-options">
+        <article>
+          <span>1× footprint funding</span>
+          <strong>{formatEuro(oneYear)}</strong>
+          <small>{formatEuro(oneYear / 12, 2)} / month</small>
+        </article>
+        <article>
+          <span>2× climate funding</span>
+          <strong>{formatEuro(twoYears)}</strong>
+          <small>{formatEuro(twoYears / 12, 2)} / month</small>
+        </article>
+      </div>
+      {quantifiedKg > 0 && (
+        <p className="funding-progress">
+          Your rate-quantified ledger entries cover {formatEuro(Math.min(oneYear, quantifiedEuro))} of the 1× funding budget. {formatEuro(remainingOneYear)} remains at this rate.
+        </p>
+      )}
+      <p className="funding-disclaimer">
+        Based on Atmosfair&apos;s published {formatEuro(ATMOSFAIR_EURO_PER_TONNE)} per tonne rate. Funding the same quantity is not proof of neutralisation, carbon neutrality or atmospheric removal.
+      </p>
+      <div className="funding-links">
+        <Button asChild variant="outline" size="sm"><a href="https://www.atmosfair.de/en/offset_overview/" target="_blank" rel="noreferrer">Inspect provider and projects <ExternalLink /></a></Button>
+        {onOpenContribution && <Button size="sm" onClick={onOpenContribution}><CircleDollarSign /> Add contribution</Button>}
+      </div>
+    </section>
   );
 }
 
@@ -917,8 +1069,6 @@ function ImpactView({
   quantifiedKg,
   evidenceCount,
   suggestedActions,
-  completedActions,
-  onToggleAction,
   onOpenContribution,
   onRemoveContribution,
   onGoToFootprint,
@@ -929,9 +1079,7 @@ function ImpactView({
   totalDonated: number;
   quantifiedKg: number;
   evidenceCount: number;
-  suggestedActions: Array<{ id: string; title: string; detail: string }>;
-  completedActions: string[];
-  onToggleAction: (id: string, checked: boolean) => void;
+  suggestedActions: SuggestedAction[];
   onOpenContribution: () => void;
   onRemoveContribution: (id: string) => void;
   onGoToFootprint: () => void;
@@ -950,6 +1098,9 @@ function ImpactView({
         <MetricCard icon={ShieldCheck} label="Quantified funding" value={`${Math.round(quantifiedKg).toLocaleString()} kg`} note="Funded CO₂e estimate, not subtracted" tone="clay" />
         <MetricCard icon={FileCheck2} label="Evidence attached" value={String(evidenceCount)} note="Filename recorded locally" tone="blue" />
       </div>
+      <div className="panel funding-ledger-panel">
+        <FundingBudget tonnes={baseline.total} quantifiedKg={quantifiedKg} onOpenContribution={onOpenContribution} />
+      </div>
       <div className="impact-grid">
         <section className="panel ledger-panel">
           <div className="section-heading">
@@ -961,15 +1112,21 @@ function ImpactView({
         </section>
         <section className="panel actions-panel">
           <div className="section-heading"><div><p className="eyebrow">Next best moves</p><h3>Start with {([...baseline.categories].sort((a,b) => b.tonnes - a.tonnes)[0]?.label ?? "your largest source").toLowerCase()}</h3></div></div>
-          <div className="check-list">
-            {suggestedActions.map((action) => (
-              <label key={action.id} className={`check-card ${completedActions.includes(action.id) ? "completed" : ""}`}>
-                <Checkbox checked={completedActions.includes(action.id)} onCheckedChange={(checked) => onToggleAction(action.id, checked === true)} />
-                <span><b>{action.title}</b><small>{action.detail}</small></span>
-              </label>
+          <p className="action-intro">These are short experiments with a measurable result, not boxes that pretend the work is done.</p>
+          <div className="action-plan-list">
+            {suggestedActions.map((action, index) => (
+              <article key={action.id} className="action-plan-card">
+                <div className="action-plan-top"><span>0{index + 1}</span><b>{action.horizon}</b></div>
+                <h4>{action.title}</h4>
+                <p>{action.why}</p>
+                <div className="action-plan-details">
+                  <div><span>Start</span><p>{action.firstStep}</p></div>
+                  <div><span>Proof of progress</span><p>{action.signal}</p></div>
+                </div>
+              </article>
             ))}
           </div>
-          <p className="fine-print">Completed actions are tracked as actions, not automatically converted into avoided emissions.</p>
+          <p className="fine-print">Measure a real change before claiming progress. The app does not invent avoided-emissions numbers for these plans.</p>
         </section>
       </div>
       <section className="panel contributions-panel">
@@ -1027,7 +1184,7 @@ function ContributionDialog({
   setCertificateName: (value: string) => void;
   onSubmit: (event: FormEvent) => void;
 }) {
-  const previewKg = organisation === "Atmosfair" && amount > 0 ? (amount / 30) * 1000 : null;
+  const previewKg = organisation === "Atmosfair" && amount > 0 ? (amount / ATMOSFAIR_EURO_PER_TONNE) * 1000 : null;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="contribution-dialog border-[var(--border)] bg-[var(--popover)] sm:max-w-xl">
@@ -1050,7 +1207,7 @@ function ContributionDialog({
             {certificateName && <div className="file-note"><FileCheck2 /> Ready to record filename: <b>{certificateName}</b></div>}
             <div className="impact-preview">
               <div><p className="eyebrow">Quantification</p><strong>{previewKg === null ? "Money only" : `${Math.round(previewKg).toLocaleString()} kg CO₂e funded`}</strong></div>
-              <p>{previewKg === null ? "This organisation does not provide a reliable euro-to-CO₂ conversion used by this prototype." : "Based on Atmosfair's current published rate of €30 per tonne. Funding is not the same as immediate verification or removal."}</p>
+              <p>{previewKg === null ? "This organisation does not provide a reliable euro-to-CO₂ conversion used by this prototype." : `Based on Atmosfair's current published rate of €${ATMOSFAIR_EURO_PER_TONNE} per tonne. Funding is not the same as immediate verification, neutralisation or removal.`}</p>
             </div>
           </div>
           <DialogFooter className="mt-6">
@@ -1126,10 +1283,30 @@ function PoliciesView({
           <div><p className="eyebrow">Country policy explorer</p><h3>High-leverage policy families</h3><p>Directional priorities only. National impact needs a country model and current policy detail.</p></div>
           <Select value={country} onValueChange={onCountryChange}><SelectTrigger className="country-select"><SelectValue /></SelectTrigger><SelectContent>{Object.keys(countryPolicies).map((item) => <SelectItem value={item} key={item}>{item}</SelectItem>)}</SelectContent></Select>
         </div>
+        <div className="policy-context-note">
+          <Info />
+          <p>
+            Party programmes show stated positions, not delivery. Organisations and petitions make arguments, not neutral forecasts. Check dates, the underlying law and the parliamentary record.
+          </p>
+          {country === "Germany" ? (
+            <SourceLink label="Compare all 2025 party profiles at bpb" href="https://www.bpb.de/themen/parteien/wer-steht-zur-wahl/bundestagswahl-2025/" />
+          ) : (
+            <span>Verified party and action links are currently available for Germany first.</span>
+          )}
+        </div>
         <div className="policy-card-grid">
           {countryPolicies[country].map((policy, index) => (
             <article className="policy-card" key={policy.title}>
               <span className="policy-index">0{index + 1}</span><div className="policy-badges"><span>{policy.sector}</span><b>{policy.impact} leverage</b></div><h4>{policy.title}</h4><p>{policy.detail}</p>
+              {policy.links && (
+                <div className="policy-links" aria-label={`Sources and actions for ${policy.title}`}>
+                  {policy.links.map((link) => (
+                    <a href={link.href} target="_blank" rel="noreferrer" key={`${link.kind}-${link.label}`}>
+                      <span>{link.kind}</span><b>{link.label}</b><ExternalLink />
+                    </a>
+                  ))}
+                </div>
+              )}
             </article>
           ))}
         </div>
@@ -1154,7 +1331,8 @@ function ActView({
   onToggleAction: (id: string, checked: boolean) => void;
 }) {
   const ecosystemId = "ecosia-search";
-  const actionProgress = Math.round(((signedPetitions.length + (completedActions.includes(ecosystemId) ? 1 : 0)) / 4) * 100);
+  const ecosystemComplete = completedActions.includes(ecosystemId);
+  const actionProgress = Math.round(((signedPetitions.length + (ecosystemComplete ? 1 : 0)) / (petitions.length + 1)) * 100);
   return (
     <>
       <WorkspaceHeading
@@ -1165,32 +1343,41 @@ function ActView({
       />
       <div className="action-progress panel">
         <div className="action-progress-icon"><Sparkles /></div>
-        <div><p className="eyebrow">This device</p><h3>Your action trail</h3><p>{signedPetitions.length} petitions and {completedActions.includes(ecosystemId) ? 1 : 0} digital habit recorded.</p></div>
+        <div><p className="eyebrow">This device</p><h3>Your action trail</h3><p>{signedPetitions.length} petitions and {ecosystemComplete ? 1 : 0} digital habit recorded.</p></div>
         <div className="progress-block"><span>{actionProgress}%</span><Progress value={actionProgress} /></div>
       </div>
       <section className="petitions-section">
-        <div className="section-heading"><div><p className="eyebrow">Current Greenpeace actions</p><h3>Petitions worth inspecting</h3><p>Links checked 10 September 2026. Read each demand before signing.</p></div><SourceLink label="All Greenpeace actions" href="https://www.greenpeace.de/engagieren/aktionen" /></div>
+        <div className="section-heading"><div><p className="eyebrow">Multiple organisers, one critical lens</p><h3>Petitions worth inspecting</h3><p>Links checked 10 September 2026. Each card shows the target, likely leverage and a reason to be cautious.</p></div></div>
         <div className="petition-grid">
           {petitions.map((petition, index) => {
             const complete = signedPetitions.includes(petition.id);
             return (
               <article className={`petition-card ${complete ? "completed" : ""}`} key={petition.id}>
-                <div className="petition-top"><span>Action 0{index + 1}</span><span>{petition.theme}</span></div>
+                <div className="petition-top"><span>Action {String(index + 1).padStart(2, "0")}</span><span>{petition.organiser}</span></div>
                 <h4>{petition.title}</h4><p>{petition.description}</p>
+                <div className="petition-meta">
+                  <div><span>Theme</span><b>{petition.theme}</b></div>
+                  <div><span>Target</span><b>{petition.target}</b></div>
+                  <div><span>Leverage</span><b>{petition.leverage}</b></div>
+                </div>
+                <div className="petition-review">
+                  <div><span>Why it may matter</span><p>{petition.why}</p></div>
+                  <div><span>Critical read</span><p>{petition.caution}</p></div>
+                </div>
                 <div className="petition-actions">
-                  <Button asChild><a href={petition.href} target="_blank" rel="noreferrer">Read and sign <ExternalLink /></a></Button>
-                  <label><Checkbox checked={complete} onCheckedChange={(checked) => onTogglePetition(petition.id, checked === true)} /><span>{complete ? "Recorded" : "I signed"}</span></label>
+                  <Button asChild><a href={petition.href} target="_blank" rel="noreferrer">Read full demand <ExternalLink /></a></Button>
+                  <Button className={`record-button ${complete ? "recorded" : ""}`} variant="outline" onClick={() => onTogglePetition(petition.id, !complete)}>{complete && <Check />}{complete ? "Signed, recorded" : "Record as signed"}</Button>
                 </div>
               </article>
             );
           })}
         </div>
-        <p className="civic-disclaimer"><Info /> A signature is civic participation. Climate Canopy never converts it into kilograms of CO₂.</p>
+        <p className="civic-disclaimer"><Info /> Petitions are advocacy, not neutral briefs. Check the exact demand, date, decision window and privacy terms before signing. A signature is civic participation and is never converted into kilograms of CO₂.</p>
       </section>
       <section className="ecosia-panel panel">
         <div className="ecosia-symbol"><Leaf /></div>
         <div><p className="eyebrow">Low-friction digital habit</p><h3>Try Ecosia as your search engine</h3><p>Use its own account metrics as motivation. This prototype records only whether you tried the switch and does not claim a specific personal tree count.</p></div>
-        <div className="ecosia-actions"><Button asChild><a href="https://www.ecosia.org/" target="_blank" rel="noreferrer">Open Ecosia <ExternalLink /></a></Button><label><Checkbox checked={completedActions.includes(ecosystemId)} onCheckedChange={(checked) => onToggleAction(ecosystemId, checked === true)} /><span>{completedActions.includes(ecosystemId) ? "Added to trail" : "I switched"}</span></label></div>
+        <div className="ecosia-actions"><Button asChild><a href="https://www.ecosia.org/" target="_blank" rel="noreferrer">Open Ecosia <ExternalLink /></a></Button><Button className={`record-button ${ecosystemComplete ? "recorded" : ""}`} variant="outline" onClick={() => onToggleAction(ecosystemId, !ecosystemComplete)}>{ecosystemComplete && <Check />}{ecosystemComplete ? "Switch recorded" : "Record that I switched"}</Button></div>
       </section>
     </>
   );
