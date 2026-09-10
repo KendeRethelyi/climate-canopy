@@ -358,6 +358,9 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .petition-review > div:last-child span { color: var(--clay); }
 .petition-review p { margin: 6px 0 0; color: var(--muted-foreground); font-size: .73rem; line-height: 1.5; }
 .petition-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: auto; padding-top: 24px; }
+.calm-action { border: 1px solid #78945a; color: #f5f0dd; background: #4f6a3d; box-shadow: none; }
+.calm-action:hover { color: #fffbea; background: #55703f; }
+.calm-action:focus-visible { border-color: #b1cf72; box-shadow: 0 0 0 3px rgb(177 207 114 / 18%); }
 .record-button.recorded { border-color: rgb(201 244 90 / 45%); color: var(--leaf); background: rgb(201 244 90 / 7%); }
 .civic-disclaimer { display: flex; align-items: center; gap: 8px; margin: 13px 0 0; color: var(--muted-foreground); font-size: .75rem; }
 .civic-disclaimer svg { width: 15px; flex: 0 0 auto; color: var(--sun); }

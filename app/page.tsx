@@ -1365,7 +1365,7 @@ function ActView({
                   <div><span>Critical read</span><p>{petition.caution}</p></div>
                 </div>
                 <div className="petition-actions">
-                  <Button asChild><a href={petition.href} target="_blank" rel="noreferrer">Read full demand <ExternalLink /></a></Button>
+                  <Button asChild className="calm-action"><a href={petition.href} target="_blank" rel="noreferrer">Read full demand <ExternalLink /></a></Button>
                   <Button className={`record-button ${complete ? "recorded" : ""}`} variant="outline" onClick={() => onTogglePetition(petition.id, !complete)}>{complete && <Check />}{complete ? "Signed, recorded" : "Record as signed"}</Button>
                 </div>
               </article>
@@ -1377,7 +1377,7 @@ function ActView({
       <section className="ecosia-panel panel">
         <div className="ecosia-symbol"><Leaf /></div>
         <div><p className="eyebrow">Low-friction digital habit</p><h3>Try Ecosia as your search engine</h3><p>Use its own account metrics as motivation. This prototype records only whether you tried the switch and does not claim a specific personal tree count.</p></div>
-        <div className="ecosia-actions"><Button asChild><a href="https://www.ecosia.org/" target="_blank" rel="noreferrer">Open Ecosia <ExternalLink /></a></Button><Button className={`record-button ${ecosystemComplete ? "recorded" : ""}`} variant="outline" onClick={() => onToggleAction(ecosystemId, !ecosystemComplete)}>{ecosystemComplete && <Check />}{ecosystemComplete ? "Switch recorded" : "Record that I switched"}</Button></div>
+        <div className="ecosia-actions"><Button asChild className="calm-action"><a href="https://www.ecosia.org/" target="_blank" rel="noreferrer">Open Ecosia <ExternalLink /></a></Button><Button className={`record-button ${ecosystemComplete ? "recorded" : ""}`} variant="outline" onClick={() => onToggleAction(ecosystemId, !ecosystemComplete)}>{ecosystemComplete && <Check />}{ecosystemComplete ? "Switch recorded" : "Record that I switched"}</Button></div>
       </section>
     </>
   );
