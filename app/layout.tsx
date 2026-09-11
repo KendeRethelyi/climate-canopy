@@ -4,9 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Climate Canopy | Personal climate ledger",
   description: "Estimate your carbon footprint, track climate contributions, explore policy pathways, and take civic action.",
-  other: {
-    "codex-preview": "development",
-  },
+  metadataBase: new URL("https://climate-canopy-lab.thelivingpixel.chatgpt.site"),
   icons: {
     icon: "/favicon.svg",
     shortcut: "/favicon.svg",

@@ -1,0 +1,4 @@
+import { InfoLayout } from "@/components/info-layout";
+import { CONTACT } from "@/lib/canopy";
+export const metadata={title:"Impressum | Climate Canopy"};
+export default function Impressum(){return <InfoLayout title="Impressum" intro="Anbieterkennzeichnung und Kontakt für Climate Canopy."><section lang="de"><h2>Anbieter und inhaltlich verantwortlich</h2><address>Kende Daniel Rethelyi<br />Tiergartenstraße 8<br />75175 Pforzheim<br />Deutschland</address><p>E-Mail: <a href={`mailto:${CONTACT}`}>{CONTACT}</a></p></section><section><h2>Project and third-party content</h2><p>Climate Canopy is an independent educational project. Linked organisations are responsible for their own donation, petition and membership services. The project’s source license and dependency notices are included in the public repository.</p><p><a href="/privacy">Privacy information</a> · <a href="/methodology">Sources and limits of the calculations</a></p></section></InfoLayout>;}

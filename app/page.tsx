@@ -4,6 +4,10 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
+  useId,
+  cloneElement,
+  isValidElement,
   useState,
   type CSSProperties,
   type FormEvent,
@@ -43,11 +47,9 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Progress } from "@/components/ui/progress";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Select,
@@ -59,25 +61,13 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Toaster } from "@/components/ui/sonner";
+import { Garden, ExperimentDialog, ExperimentList, StartExperimentButton } from "@/components/garden";
+import { ProjectFooter, DataDialog } from "@/components/project-info";
+import { MODEL_VERSION, MAX_RECEIPT_DATA, ATMOSFAIR_RATE, REVIEWED, quickFootprint, detailedFootprint, totalOf, contributionSchema, duplicateContribution, today, type CanopyStore, type Experiment, type Receipt, type Contribution, type Baseline, type FootprintCategory, type QuickKey, type SuggestedAction } from "@/lib/canopy";
+import { loadStore, saveStore, readReceipt, downloadReceipt } from "@/lib/local-store";
+import { campaignReviews, policyResources, campaignStatus } from "@/lib/editorial";
 
 type View = "footprint" | "impact" | "policies" | "act";
-type QuickKey = "home" | "mobility" | "flights" | "food" | "consumption";
-type FootprintCategory = { label: string; tonnes: number; color: string };
-type Baseline = {
-  total: number;
-  categories: FootprintCategory[];
-  mode: "Quick" | "Detailed";
-  savedAt: string;
-};
-type Contribution = {
-  id: string;
-  organisation: string;
-  amount: number;
-  date: string;
-  certificateName: string;
-  quantifiedKg: number | null;
-  status: "Self-reported" | "Evidence attached";
-};
 type DeepAnswers = {
   people: number;
   electricityKwh: number;
@@ -94,18 +84,7 @@ type DeepAnswers = {
 type PolicyKey = "power" | "efficiency" | "transport" | "methane" | "nature";
 type PolicyResource = { label: string; kind: "Party" | "Organisation" | "Petition" | "Independent"; href: string };
 type Policy = { title: string; sector: string; impact: string; detail: string; links?: PolicyResource[] };
-type SuggestedAction = {
-  id: string;
-  title: string;
-  horizon: string;
-  why: string;
-  firstStep: string;
-  signal: string;
-};
-
-const ATMOSFAIR_EURO_PER_TONNE = 30;
-
-const categoryColors = ["#c9f45a", "#f2b35f", "#e4775f", "#77c7b6", "#9b8be8", "#d8d2b7"];
+const ATMOSFAIR_EURO_PER_TONNE = ATMOSFAIR_RATE;
 
 const quickQuestions: Array<{
   key: QuickKey;
@@ -202,7 +181,7 @@ const petitions = [
   {
     id: "data-centres",
     title: "Require efficient, climate-safe data centres",
-    organiser: "Civil-society campaign via WeAct",
+    organiser: "AlgorithmWatch via WeAct",
     description: "Calls for binding efficiency, renewable-energy and heat-reuse rules for rapidly growing data centres.",
     why: "It focuses on a specific sector and a concrete regulatory lever rather than individual AI use.",
     caution: "Its framing is confrontational, and sector-specific rules are only one part of electricity-system policy.",
@@ -310,12 +289,12 @@ const countryPolicies: Record<string, Policy[]> = {
   ],
 };
 
-const policyLabels: Record<PolicyKey, { label: string; hint: string; coefficient: number }> = {
-  power: { label: "Clean electricity", hint: "Renewables, grids and coal phase-down", coefficient: 0.34 },
-  efficiency: { label: "Energy efficiency", hint: "Buildings, industry and appliances", coefficient: 0.18 },
-  transport: { label: "Clean transport", hint: "Electrification and fewer car kilometres", coefficient: 0.15 },
-  methane: { label: "Methane reduction", hint: "Energy leaks, waste and agriculture", coefficient: 0.24 },
-  nature: { label: "Protect ecosystems", hint: "End deforestation and restore land", coefficient: 0.12 },
+const policyLabels: Record<PolicyKey, { label: string; hint: string }> = {
+  power: { label: "Clean electricity", hint: "Renewables, grids and coal phase-down" },
+  efficiency: { label: "Energy efficiency", hint: "Buildings, industry and appliances" },
+  transport: { label: "Clean transport", hint: "Electrification and fewer car kilometres" },
+  methane: { label: "Methane reduction", hint: "Energy leaks, waste and agriculture" },
+  nature: { label: "Protect ecosystems", hint: "End deforestation and restore land" },
 };
 
 const actionLibrary: Record<string, SuggestedAction[]> = {
@@ -373,39 +352,6 @@ const defaultDeep: DeepAnswers = {
   monthlySpend: 450,
 };
 
-function quickFootprint(answers: Record<QuickKey, string>): FootprintCategory[] {
-  const calculated = quickQuestions.map((question, index) => ({
-    label: question.label,
-    tonnes: question.options.find((option) => option.value === answers[question.key])?.tonnes ?? 0,
-    color: categoryColors[index],
-  }));
-  return [...calculated, { label: "Shared services", tonnes: 0.9, color: categoryColors[5] }];
-}
-
-function detailedFootprint(values: DeepAnswers): FootprintCategory[] {
-  const people = Math.max(1, values.people || 1);
-  const heatingFactors: Record<string, number> = { gas: 0.202, oil: 0.266, district: 0.18, heatpump: 0.09, none: 0 };
-  const carFactors: Record<string, number> = { petrol: 0.192, diesel: 0.171, electric: 0.07, none: 0 };
-  const dietFactors: Record<string, number> = { vegan: 1.1, vegetarian: 1.35, mixed: 1.8, meat: 2.5 };
-  const home = ((Math.max(0, values.electricityKwh) * 0.344) + (Math.max(0, values.heatingKwh) * (heatingFactors[values.heating] ?? 0.202))) / people / 1000 + 0.25;
-  const mobility = (Math.max(0, values.carKm) * (carFactors[values.carType] ?? 0.192) + Math.max(0, values.transitKm) * 0.041) / 1000;
-  const flights = Math.max(0, values.shortFlights) * 0.45 + Math.max(0, values.longFlights) * 2.2;
-  const food = dietFactors[values.diet] ?? 1.8;
-  const things = Math.max(0, values.monthlySpend) * 12 * 0.32 / 1000 + 0.6;
-  return [
-    { label: "Home", tonnes: home, color: categoryColors[0] },
-    { label: "Mobility", tonnes: mobility, color: categoryColors[1] },
-    { label: "Flights", tonnes: flights, color: categoryColors[2] },
-    { label: "Food", tonnes: food, color: categoryColors[3] },
-    { label: "Things", tonnes: things, color: categoryColors[4] },
-    { label: "Shared services", tonnes: 0.9, color: categoryColors[5] },
-  ];
-}
-
-function totalOf(categories: FootprintCategory[]) {
-  return categories.reduce((sum, item) => sum + item.tonnes, 0);
-}
-
 function formatDate(value: string) {
   try {
     return new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(`${value}T12:00:00`));
@@ -437,6 +383,19 @@ export default function Home() {
   const [completedActions, setCompletedActions] = useState<string[]>([]);
   const [signedPetitions, setSignedPetitions] = useState<string[]>([]);
   const [hydrated, setHydrated] = useState(false);
+  const [storageError, setStorageError] = useState("");
+  const storageReady = useRef(false);
+  const saveQueue = useRef(Promise.resolve());
+  const [history, setHistory] = useState<Baseline[]>([]);
+  const [experiments, setExperiments] = useState<Experiment[]>([]);
+  const [selectedAction, setSelectedAction] = useState<SuggestedAction|null>(null);
+  const [selectedExperiment, setSelectedExperiment] = useState<Experiment|null>(null);
+  const [dataOpen, setDataOpen] = useState(false);
+  const [selectedYear,setSelectedYear] = useState(new Date().getFullYear());
+  const [receipt,setReceipt] = useState<Receipt|undefined>();
+  const [reference,setReference] = useState("");
+  const [registryUrl,setRegistryUrl] = useState("");
+  const [project,setProject] = useState("");
   const [contributionOpen, setContributionOpen] = useState(false);
   const [organisation, setOrganisation] = useState("Atmosfair");
   const [amount, setAmount] = useState(15);
@@ -452,7 +411,7 @@ export default function Home() {
   });
 
   const quickCategories = useMemo(() => quickFootprint(quickAnswers), [quickAnswers]);
-  const detailedCategories = useMemo(() => detailedFootprint(deepAnswers), [deepAnswers]);
+  const detailedCategories = useMemo(() => detailedFootprint(deepAnswers as Parameters<typeof detailedFootprint>[0]), [deepAnswers]);
   const visibleCategories = testMode === "quick" ? quickCategories : detailedCategories;
   const visibleTotal = totalOf(visibleCategories);
   const workingBaseline = baseline ?? {
@@ -463,51 +422,35 @@ export default function Home() {
   };
   const largestCategory = [...workingBaseline.categories].sort((a, b) => b.tonnes - a.tonnes)[0];
   const suggestedActions = actionLibrary[largestCategory.label] ?? actionLibrary.Home;
-  const totalDonated = contributions.reduce((sum, item) => sum + item.amount, 0);
-  const quantifiedKg = contributions.reduce((sum, item) => sum + (item.quantifiedKg ?? 0), 0);
+  const annualContributions = contributions.filter(item=>Number(item.date.slice(0,4))===selectedYear);
+  const totalDonated = annualContributions.reduce((sum, item) => sum + item.amount, 0);
+  const quantifiedKg = annualContributions.reduce((sum, item) => sum + (item.quantifiedKg ?? 0), 0);
   const evidenceCount = contributions.filter((item) => item.certificateName).length;
-  const scenarioTemperature = Math.max(
-    1.5,
-    2.8 - (Object.keys(policyLevels) as PolicyKey[]).reduce(
-      (sum, key) => sum + (policyLevels[key] / 100) * policyLabels[key].coefficient,
-      0,
-    ),
-  );
   const scenarioScore = Math.round(Object.values(policyLevels).reduce((sum, value) => sum + value, 0) / 5);
+
+  const personalData = useMemo<CanopyStore>(()=>({version:4,baseline,history,contributions,experiments,completedActions,signedPetitions,quickAnswers:quickAnswers as CanopyStore["quickAnswers"],deepAnswers:deepAnswers as CanopyStore["deepAnswers"]}),[baseline,history,contributions,experiments,completedActions,signedPetitions,quickAnswers,deepAnswers]);
+  const restoreData=useCallback((value:CanopyStore)=>{
+    setBaseline(value.baseline);setHistory(value.history);setContributions(value.contributions);setExperiments(value.experiments);setCompletedActions(value.completedActions);setSignedPetitions(value.signedPetitions);
+    setQuickAnswers(value.quickAnswers??defaultQuick);setDeepAnswers(value.deepAnswers??defaultDeep);
+  },[]);
 
   const changeView = useCallback((view: View) => {
     setActiveView(view);
+    window.history.replaceState(null,"",`/#${view}`);
     window.scrollTo({ top: 0 });
   }, []);
 
   useEffect(() => {
-    const frame = window.requestAnimationFrame(() => {
-      try {
-        const storedBaseline = localStorage.getItem("climate-canopy-v3-baseline");
-        const storedContributions = localStorage.getItem("climate-canopy-v3-contributions");
-        const storedActions = localStorage.getItem("climate-canopy-v3-actions");
-        const storedPetitions = localStorage.getItem("climate-canopy-v3-petitions");
-        if (storedBaseline) setBaseline(JSON.parse(storedBaseline));
-        if (storedContributions) setContributions(JSON.parse(storedContributions));
-        if (storedActions) setCompletedActions(JSON.parse(storedActions));
-        if (storedPetitions) setSignedPetitions(JSON.parse(storedPetitions));
-      } catch {
-        toast.error("Some saved device data could not be read.");
-      } finally {
-        setHydrated(true);
-      }
-    });
-
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
+    let cancelled=false;
+    const view=window.location.hash.slice(1);
+    loadStore().then(value=>{if(cancelled)return;if(navItems.some(n=>n.id===view))setActiveView(view as View);restoreData(value);storageReady.current=true;setHydrated(true);}).catch(()=>{if(cancelled)return;setStorageError("Saved data could not be read. Existing records have been preserved. You can use this page temporarily and export a backup from Your data.");setHydrated(true);});
+    return()=>{cancelled=true;};
+  }, [restoreData]);
 
   useEffect(() => {
-    if (!hydrated) return;
-    if (baseline) localStorage.setItem("climate-canopy-v3-baseline", JSON.stringify(baseline));
-    localStorage.setItem("climate-canopy-v3-contributions", JSON.stringify(contributions));
-    localStorage.setItem("climate-canopy-v3-actions", JSON.stringify(completedActions));
-    localStorage.setItem("climate-canopy-v3-petitions", JSON.stringify(signedPetitions));
-  }, [baseline, completedActions, contributions, hydrated, signedPetitions]);
+    if (!hydrated || !storageReady.current) return;
+    saveQueue.current=saveQueue.current.catch(()=>undefined).then(()=>saveStore(personalData)).then(()=>setStorageError("")).catch(()=>{setStorageError("This update could not be saved on your device. Keep this page open and export a backup from Your data.");});
+  }, [personalData,hydrated]);
 
   const saveBaseline = useCallback((mode: "Quick" | "Detailed", categories: FootprintCategory[]) => {
     const next: Baseline = {
@@ -515,16 +458,21 @@ export default function Home() {
       categories,
       mode,
       savedAt: new Date().toISOString(),
+      modelVersion: MODEL_VERSION,
     };
     setBaseline(next);
+    setHistory(current=>[...current,next].slice(-200));
     toast.success(`${mode} baseline saved on this device.`);
   }, []);
 
-  const addContributionRecord = useCallback((record: Omit<Contribution, "id">) => {
-    const next = { ...record, id: makeId() };
+  const addContributionRecord = useCallback((record: Omit<Contribution, "id"|"organisation"|"status"> & {organisation:string;status:string}) => {
+    const next = contributionSchema.parse({ ...record, id: makeId() });
+    if(duplicateContribution(contributions,next))throw new Error("This receipt or registry reference is already in your ledger.");
+    if(contributions.length>=200)throw new Error("This beta supports 200 contribution records. Export your data before starting a new ledger.");
+    if(contributions.reduce((sum,c)=>sum+(c.receipt?.data.length??0),next.receipt?.data.length??0)>MAX_RECEIPT_DATA)throw new Error("Your saved receipts have reached this beta’s 20 MB limit. Keep this receipt separately and record its reference instead.");
     setContributions((current) => [next, ...current]);
     return next;
-  }, []);
+  }, [contributions]);
 
   const handleContribution = (event: FormEvent) => {
     event.preventDefault();
@@ -532,16 +480,19 @@ export default function Home() {
       toast.error("Enter an amount greater than zero.");
       return;
     }
-    addContributionRecord({
+    try { addContributionRecord({
       organisation,
       amount,
       date: contributionDate,
       certificateName,
+      receipt, reference, registryUrl, project, rateEuroPerTonne:organisation==="Atmosfair"?ATMOSFAIR_RATE:undefined,
       quantifiedKg: organisation === "Atmosfair" ? (amount / ATMOSFAIR_EURO_PER_TONNE) * 1000 : null,
       status: certificateName ? "Evidence attached" : "Self-reported",
     });
+    }catch(error){toast.error(error instanceof Error?error.message:"Please check this contribution.");return;}
     setContributionOpen(false);
     setCertificateName("");
+    setReceipt(undefined);setReference("");setRegistryUrl("");setProject("");
     toast.success("Climate contribution added to your ledger.");
   };
 
@@ -564,7 +515,7 @@ export default function Home() {
     };
     type ModelContext = { registerTool: (tool: ModelTool, options?: { signal?: AbortSignal }) => void | Promise<void> };
     const context = (document as Document & { modelContext?: ModelContext }).modelContext;
-    if (!context?.registerTool) return;
+    if (!hydrated || !context?.registerTool) return;
     const lifecycle = new AbortController();
     const register = (tool: ModelTool) => {
       try {
@@ -629,6 +580,7 @@ export default function Home() {
           amount: euro,
           date,
           certificateName: certificate,
+          reference:"",registryUrl:"",project:"",rateEuroPerTonne:org==="Atmosfair"?ATMOSFAIR_RATE:undefined,
           quantifiedKg: org === "Atmosfair" ? (euro / ATMOSFAIR_EURO_PER_TONNE) * 1000 : null,
           status: certificate ? "Evidence attached" : "Self-reported",
         });
@@ -660,14 +612,18 @@ export default function Home() {
       },
     });
     return () => lifecycle.abort();
-  }, [addContributionRecord, changeView, saveBaseline, togglePetition]);
+  }, [hydrated, addContributionRecord, changeView, saveBaseline, togglePetition]);
 
   return (
     <main className="min-h-screen bg-background text-foreground">
+      <a className="skip-link" href="#workspace-content">Skip to content</a>
       <div className="canopy-grid min-h-screen">
         <Header />
         <Navigation activeView={activeView} onChange={changeView} />
-        <section className="workspace">
+        <section className="workspace" id="workspace-content">
+          {storageError&&<p className="storage-notice" role="alert">{storageError}</p>}
+          {!hydrated&&<p role="status">Opening your local journal…</p>}
+          <div inert={!hydrated}>
           {activeView === "footprint" && (
             <FootprintView
               testMode={testMode}
@@ -697,6 +653,8 @@ export default function Home() {
                 toast.success("Contribution removed from this device.");
               }}
               onGoToFootprint={() => changeView("footprint")}
+              experiments={experiments} history={history} onStart={action=>{if(experiments.length>=300){toast.error("This beta supports 300 experiments. Export your journal before starting a new one.");return;}setSelectedAction(action);}} onReview={setSelectedExperiment}
+              selectedYear={selectedYear} onYearChange={setSelectedYear}
             />
           )}
           {activeView === "policies" && (
@@ -705,7 +663,6 @@ export default function Home() {
               onCountryChange={setPolicyCountry}
               levels={policyLevels}
               onLevelChange={(key, value) => setPolicyLevels((current) => ({ ...current, [key]: value }))}
-              temperature={scenarioTemperature}
               score={scenarioScore}
             />
           )}
@@ -717,6 +674,8 @@ export default function Home() {
               onToggleAction={toggleCompleted}
             />
           )}
+          </div>
+          <ProjectFooter onData={()=>setDataOpen(true)} />
         </section>
         <MobileNavigation activeView={activeView} onChange={changeView} />
       </div>
@@ -732,9 +691,12 @@ export default function Home() {
         setDate={setContributionDate}
         certificateName={certificateName}
         setCertificateName={setCertificateName}
+        receipt={receipt} setReceipt={setReceipt} reference={reference} setReference={setReference} registryUrl={registryUrl} setRegistryUrl={setRegistryUrl} project={project} setProject={setProject}
         onSubmit={handleContribution}
       />
-      <Toaster position="bottom-right" />
+      {(selectedAction||selectedExperiment)&&<ExperimentDialog key={selectedExperiment?.id??selectedAction?.id} action={selectedAction} experiment={selectedExperiment} onClose={()=>{setSelectedAction(null);setSelectedExperiment(null);}} onSave={value=>setExperiments(current=>current.some(e=>e.id===value.id)?current.map(e=>e.id===value.id?value:e):[...current,value])} />}
+      <DataDialog open={dataOpen} onOpenChange={setDataOpen} data={personalData} onRestore={async value=>{await saveQueue.current;await saveStore(value);storageReady.current=true;restoreData(value);setStorageError("");}} />
+      <Toaster position="bottom-right" mobileOffset={{bottom:100,left:16,right:16}} />
     </main>
   );
 }
@@ -751,50 +713,8 @@ function Header() {
         <span className="status-pulse" />
         <span className="text-sm text-[var(--muted-foreground)]">Private on this device</span>
       </div>
-      <MethodDialog />
+      <Button asChild variant="outline" size="sm" className="ml-auto"><a href="/methodology" aria-label="Methodology"><Info /> <span className="hidden sm:inline">Method</span></a></Button>
     </header>
-  );
-}
-
-function MethodDialog() {
-  return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <Button className="ml-auto border-[var(--border)] text-[var(--foreground)]" variant="outline" size="sm" aria-label="Open method and sources">
-          <Info /> <span className="hidden sm:inline">Method</span>
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="method-dialog max-h-[86vh] overflow-y-auto border-[var(--border)] bg-[var(--popover)] sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>What these numbers mean</DialogTitle>
-          <DialogDescription className="text-[var(--muted-foreground)]">
-            Climate Canopy is an educational prototype. It makes assumptions visible and keeps different kinds of impact separate.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="method-sections">
-          <section>
-            <h3>Footprint estimate</h3>
-            <p>The quick check uses category-level ranges. The detailed check applies transparent activity factors. Results include CO₂ and other greenhouse gases where the source factor does, but they are not a certified personal inventory.</p>
-          </section>
-          <section>
-            <h3>Contributions</h3>
-            <p>Only Atmosfair receives a money-to-CO₂ estimate because it currently publishes €30 per tonne. The 1× and 2× figures are funding budgets, not proof of neutralisation, carbon neutrality or atmospheric removal. Contributions are never subtracted from your footprint.</p>
-          </section>
-          <section>
-            <h3>Policy scenario</h3>
-            <p>The sliders are a simplified educational sketch around UNEP&apos;s 2.8°C current-policy projection. Real policies interact, so the result is not a forecast. Use En-ROADS for a scientific systems model.</p>
-          </section>
-          <div className="source-list">
-            <SourceLink label="German Environment Agency calculator" href="https://uba.co2-rechner.de/en_GB/" />
-            <SourceLink label="Germany electricity factor, 2025" href="https://www.umweltbundesamt.de/themen/co2-emissionen-pro-kilowattstunde-strom-2025-nur" />
-            <SourceLink label="UK Government conversion factors, 2026" href="https://www.gov.uk/government/collections/government-conversion-factors-for-company-reporting" />
-            <SourceLink label="UNEP Emissions Gap Report 2025" href="https://www.unep.org/resources/emissions-gap-report-2025" />
-            <SourceLink label="Atmosfair CO₂ calculation" href="https://www.atmosfair.de/en/faqs/on_co2_calculation/" />
-            <SourceLink label="En-ROADS scientific simulator" href="https://en-roads.climateinteractive.org/" />
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
   );
 }
 
@@ -807,7 +727,7 @@ function Navigation({ activeView, onChange }: { activeView: View; onChange: (vie
     <aside className="side-rail" aria-label="Primary navigation">
       <nav className="space-y-2">
         {navItems.map(({ id, label, icon: Icon }) => (
-          <button key={id} className={`nav-item ${activeView === id ? "active" : ""}`} type="button" onClick={() => onChange(id)} aria-current={activeView === id ? "page" : undefined}>
+          <button key={id} aria-label={label} className={`nav-item ${activeView === id ? "active" : ""}`} type="button" onClick={() => onChange(id)} aria-current={activeView === id ? "page" : undefined}>
             <Icon aria-hidden="true" /><span>{label}</span>
           </button>
         ))}
@@ -824,7 +744,7 @@ function MobileNavigation({ activeView, onChange }: { activeView: View; onChange
   return (
     <nav className="mobile-nav" aria-label="Mobile navigation">
       {navItems.map(({ id, label, icon: Icon }) => (
-        <button key={id} className={activeView === id ? "active" : ""} type="button" onClick={() => onChange(id)} aria-current={activeView === id ? "page" : undefined}>
+        <button key={id} aria-label={label} className={activeView === id ? "active" : ""} type="button" onClick={() => onChange(id)} aria-current={activeView === id ? "page" : undefined}>
           <Icon /><span>{label}</span>
         </button>
       ))}
@@ -913,24 +833,25 @@ function FootprintView({
             </TabsContent>
           </Tabs>
         </section>
-        <ResultPanel categories={visibleCategories} total={visibleTotal} confidence={testMode === "quick" ? "± 25%" : "± 15%"} />
+        <ResultPanel categories={visibleCategories} total={visibleTotal} confidence={testMode === "quick" ? "Lifestyle bands" : "Activity estimate"} />
       </div>
     </>
   );
 }
 
 function DetailedForm({ values, onChange, onSave }: { values: DeepAnswers; onChange: React.Dispatch<React.SetStateAction<DeepAnswers>>; onSave: () => void }) {
-  const numberField = (key: keyof DeepAnswers, value: string) => onChange((current) => ({ ...current, [key]: Math.max(0, Number(value) || 0) }));
+  const numberField = (key: keyof DeepAnswers, value: string) => onChange((current) => {const n=Number(value);const max=key==="people"?20:key==="shortFlights"||key==="longFlights"?1000:key==="monthlySpend"?100000:1000000;const clamped=Math.max(key==="people"?1:0,Math.min(max,Number.isFinite(n)?n:0));return {...current,[key]:["people","shortFlights","longFlights"].includes(key)?Math.round(clamped):clamped};});
   return (
     <form className="deep-form" onSubmit={(event) => { event.preventDefault(); onSave(); }}>
       <div className="deep-section">
-        <div className="deep-section-heading"><HomeIcon /><div><h3>Home energy</h3><p>Annual household totals</p></div></div>
+        <div className="deep-section-heading"><HomeIcon /><div><h3>Home energy</h3><p>Annual household totals · Germany electricity mix</p></div></div>
+        <p className="input-help">Electricity excludes heat-pump and electric-car charging already counted below. For a heat pump, enter delivered heat in kWh, not its electricity input; the model assumes a seasonal COP of 3. For fuel heating, enter purchased fuel energy.</p>
         <div className="field-grid">
           <Field label="People in household"><Input type="number" min="1" max="20" value={values.people} onChange={(event) => numberField("people", event.target.value)} /></Field>
           <Field label="Electricity, kWh/year"><Input type="number" min="0" value={values.electricityKwh} onChange={(event) => numberField("electricityKwh", event.target.value)} /></Field>
           <Field label="Heating system">
             <Select value={values.heating} onValueChange={(value) => onChange((current) => ({ ...current, heating: value }))}>
-              <SelectTrigger><SelectValue /></SelectTrigger><SelectContent>
+              <SelectTrigger aria-label="Heating system"><SelectValue /></SelectTrigger><SelectContent>
                 <SelectItem value="gas">Natural gas</SelectItem><SelectItem value="oil">Heating oil</SelectItem><SelectItem value="district">District heating</SelectItem><SelectItem value="heatpump">Heat pump</SelectItem><SelectItem value="none">No direct heating</SelectItem>
               </SelectContent>
             </Select>
@@ -944,7 +865,7 @@ function DetailedForm({ values, onChange, onSave }: { values: DeepAnswers; onCha
           <Field label="Car, km/year"><Input type="number" min="0" value={values.carKm} onChange={(event) => numberField("carKm", event.target.value)} /></Field>
           <Field label="Car type">
             <Select value={values.carType} onValueChange={(value) => onChange((current) => ({ ...current, carType: value }))}>
-              <SelectTrigger><SelectValue /></SelectTrigger><SelectContent>
+              <SelectTrigger aria-label="Car type"><SelectValue /></SelectTrigger><SelectContent>
                 <SelectItem value="petrol">Petrol</SelectItem><SelectItem value="diesel">Diesel</SelectItem><SelectItem value="electric">Electric</SelectItem><SelectItem value="none">No car</SelectItem>
               </SelectContent>
             </Select>
@@ -961,7 +882,7 @@ function DetailedForm({ values, onChange, onSave }: { values: DeepAnswers; onCha
         <div className="field-grid">
           <Field label="Diet">
             <Select value={values.diet} onValueChange={(value) => onChange((current) => ({ ...current, diet: value }))}>
-              <SelectTrigger><SelectValue /></SelectTrigger><SelectContent>
+              <SelectTrigger aria-label="Diet"><SelectValue /></SelectTrigger><SelectContent>
                 <SelectItem value="vegan">Vegan</SelectItem><SelectItem value="vegetarian">Vegetarian</SelectItem><SelectItem value="mixed">Mixed diet</SelectItem><SelectItem value="meat">Meat-heavy</SelectItem>
               </SelectContent>
             </Select>
@@ -978,7 +899,8 @@ function DetailedForm({ values, onChange, onSave }: { values: DeepAnswers; onCha
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div className="field"><Label>{label}</Label>{children}</div>;
+  const id=useId();
+  return <div className="field"><Label htmlFor={id}>{label}</Label>{isValidElement(children)?cloneElement(children as React.ReactElement<{id?:string,"aria-label"?:string}>,{id,"aria-label":label}):children}</div>;
 }
 
 function ResultPanel({ categories, total, confidence }: { categories: FootprintCategory[]; total: number; confidence: string }) {
@@ -991,6 +913,7 @@ function ResultPanel({ categories, total, confidence }: { categories: FootprintC
         <div><strong>{total.toFixed(1)}</strong><span>t CO₂e / year</span></div>
       </div>
       <p className="result-copy">Your largest estimated source is <strong>{largest.label.toLowerCase()}</strong>. Start there for the clearest reduction path.</p>
+      <p className="input-help">Germany-oriented estimate. Uncertainty is not yet quantified. <a href="/methodology">See assumptions and limits</a>.</p>
       <FundingBudget tonnes={total} compact />
       <CategoryBars categories={categories} />
       <p className="fine-print">Educational estimate, not a verified emissions inventory. Shared services are shown separately from lifestyle choices.</p>
@@ -1072,6 +995,7 @@ function ImpactView({
   onOpenContribution,
   onRemoveContribution,
   onGoToFootprint,
+  experiments,history,onStart,onReview,selectedYear,onYearChange,
 }: {
   baseline: Baseline;
   baselineSaved: boolean;
@@ -1083,6 +1007,7 @@ function ImpactView({
   onOpenContribution: () => void;
   onRemoveContribution: (id: string) => void;
   onGoToFootprint: () => void;
+  experiments:Experiment[];history:Baseline[];onStart:(a:SuggestedAction)=>void;onReview:(e:Experiment)=>void;selectedYear:number;onYearChange:(year:number)=>void;
 }) {
   return (
     <>
@@ -1092,11 +1017,13 @@ function ImpactView({
         copy="Track your footprint, behaviour changes and climate contributions without turning unlike actions into one misleading number."
         aside={<Button onClick={onOpenContribution}><CircleDollarSign /> Add contribution</Button>}
       />
+      <Garden experiments={experiments} history={history} onReview={onReview} />
+      <div className="year-controls"><Label htmlFor="ledger-year">Contribution budget year</Label><Select value={String(selectedYear)} onValueChange={value=>onYearChange(Number(value))}><SelectTrigger id="ledger-year"><SelectValue /></SelectTrigger><SelectContent>{Array.from(new Set([new Date().getFullYear(),selectedYear,...contributions.map(c=>Number(c.date.slice(0,4)))])).sort((a,b)=>b-a).map(year=><SelectItem key={year} value={String(year)}>{year}</SelectItem>)}</SelectContent></Select><span>Funding totals below use this calendar year.</span></div>
       <div className="metric-grid">
         <MetricCard icon={Activity} label="Footprint baseline" value={`${baseline.total.toFixed(1)} t`} note={`${baseline.mode} estimate · CO₂e/year`} tone="lime" />
-        <MetricCard icon={HeartHandshake} label="Contributed" value={`€${totalDonated.toFixed(0)}`} note={`${contributions.length} ledger ${contributions.length === 1 ? "entry" : "entries"}`} tone="amber" />
+        <MetricCard icon={HeartHandshake} label={`Contributed in ${selectedYear}`} value={`€${totalDonated.toFixed(0)}`} note="Recorded contributions in this year" tone="amber" />
         <MetricCard icon={ShieldCheck} label="Quantified funding" value={`${Math.round(quantifiedKg).toLocaleString()} kg`} note="Funded CO₂e estimate, not subtracted" tone="clay" />
-        <MetricCard icon={FileCheck2} label="Evidence attached" value={String(evidenceCount)} note="Filename recorded locally" tone="blue" />
+        <MetricCard icon={FileCheck2} label="Receipts saved" value={String(contributions.filter(c=>c.receipt).length)} note={`${evidenceCount} entries with file references, all years`} tone="blue" />
       </div>
       <div className="panel funding-ledger-panel">
         <FundingBudget tonnes={baseline.total} quantifiedKg={quantifiedKg} onOpenContribution={onOpenContribution} />
@@ -1123,15 +1050,17 @@ function ImpactView({
                   <div><span>Start</span><p>{action.firstStep}</p></div>
                   <div><span>Proof of progress</span><p>{action.signal}</p></div>
                 </div>
+                <StartExperimentButton action={action} onStart={onStart} />
               </article>
             ))}
           </div>
           <p className="fine-print">Measure a real change before claiming progress. The app does not invent avoided-emissions numbers for these plans.</p>
         </section>
       </div>
+      <ExperimentList items={experiments} onReview={onReview} />
       <section className="panel contributions-panel">
         <div className="section-heading">
-          <div><p className="eyebrow">Contribution history</p><h3>Money, evidence and claim status</h3></div>
+          <div><p className="eyebrow">Contribution history · all years</p><h3>Money, evidence and claim status</h3></div>
           <Button variant="outline" size="sm" onClick={onOpenContribution}><ReceiptText /> Add record</Button>
         </div>
         {contributions.length === 0 ? (
@@ -1144,7 +1073,7 @@ function ImpactView({
                 <div><b>{item.organisation}</b><span>{formatDate(item.date)}</span></div>
                 <div><b>€{item.amount.toFixed(2)}</b><span>Contribution</span></div>
                 <div><b>{item.quantifiedKg === null ? "Not quantified" : `${Math.round(item.quantifiedKg).toLocaleString()} kg CO₂e`}</b><span>{item.quantifiedKg === null ? "No reliable money conversion" : "Estimated funded reduction"}</span></div>
-                <div><span className={`ledger-status ${item.certificateName ? "verified" : ""}`}>{item.status}</span>{item.certificateName && <small title={item.certificateName}>{item.certificateName}</small>}</div>
+                <div className="receipt-actions"><span className="ledger-status">{item.status}</span>{item.certificateName && <small title={item.certificateName}>{item.certificateName}</small>}{item.receipt&&<button type="button" onClick={()=>downloadReceipt(item.receipt!)}>Download receipt</button>}{item.registryUrl&&<a href={item.registryUrl} target="_blank" rel="noreferrer">Inspect retirement reference</a>}{item.reference&&<small>Reference: {item.reference}</small>}{item.project&&<small>{item.project}</small>}{(item.registryUrl||item.receipt)&&<small>Recorded by you; not independently checked.</small>}</div>
                 <Button variant="ghost" size="icon-sm" aria-label={`Remove ${item.organisation} contribution`} onClick={() => onRemoveContribution(item.id)}><X /></Button>
               </article>
             ))}
@@ -1171,6 +1100,7 @@ function ContributionDialog({
   certificateName,
   setCertificateName,
   onSubmit,
+  receipt,setReceipt,reference,setReference,registryUrl,setRegistryUrl,project,setProject,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -1183,7 +1113,9 @@ function ContributionDialog({
   certificateName: string;
   setCertificateName: (value: string) => void;
   onSubmit: (event: FormEvent) => void;
+  receipt:Receipt|undefined;setReceipt:(r:Receipt|undefined)=>void;reference:string;setReference:(s:string)=>void;registryUrl:string;setRegistryUrl:(s:string)=>void;project:string;setProject:(s:string)=>void;
 }) {
+  const [readingFile,setReadingFile]=useState(false);
   const previewKg = organisation === "Atmosfair" && amount > 0 ? (amount / ATMOSFAIR_EURO_PER_TONNE) * 1000 : null;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -1195,16 +1127,21 @@ function ContributionDialog({
           </DialogHeader>
           <div className="dialog-fields">
             <Field label="Organisation">
-              <Select value={organisation} onValueChange={setOrganisation}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{organisationOptions.map((option) => <SelectItem value={option} key={option}>{option}</SelectItem>)}</SelectContent></Select>
+              <Select value={organisation} onValueChange={setOrganisation}><SelectTrigger aria-label="Organisation"><SelectValue /></SelectTrigger><SelectContent>{organisationOptions.map((option) => <SelectItem value={option} key={option}>{option}</SelectItem>)}</SelectContent></Select>
             </Field>
             <div className="dual-field">
               <Field label="Amount, €"><Input type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(Number(event.target.value))} /></Field>
               <Field label="Date"><Input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></Field>
             </div>
             <Field label="Certificate or receipt">
-              <Input type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={(event) => setCertificateName(event.target.files?.[0]?.name ?? "")} />
+              <Input type="file" accept=".pdf,.png,.jpg,.jpeg" disabled={readingFile} onChange={async(event) => {const file=event.target.files?.[0];if(!file){setReceipt(undefined);setCertificateName("");return;}setReadingFile(true);try{const r=await readReceipt(file);setReceipt(r);setCertificateName(r.name);}catch(error){setReceipt(undefined);setCertificateName("");toast.error(error instanceof Error?error.message:"Could not read this file.");}finally{setReadingFile(false);}}} />
             </Field>
-            {certificateName && <div className="file-note"><FileCheck2 /> Ready to record filename: <b>{certificateName}</b></div>}
+            <p className="input-help">PDF, PNG or JPEG, up to 2 MB. The file stays in this browser and is included in backups. It is not automatically verified.</p>
+            {receipt && <div className="file-note"><FileCheck2 /> Ready to save: <b>{certificateName}</b></div>}
+            <Field label="Provider receipt reference, optional"><Input maxLength={200} value={reference} onChange={e=>setReference(e.target.value)} placeholder="Unique receipt or order number" /></Field>
+            <Field label="Project, optional"><Input maxLength={200} value={project} onChange={e=>setProject(e.target.value)} /></Field>
+            <Field label="Retirement record link, optional"><Input type="url" value={registryUrl} onChange={e=>setRegistryUrl(e.target.value)} placeholder="https://registry…" /></Field>
+            <p className="input-help">Use a public registry record if available. A supplied link is recorded as a reference; provider confirmation is not available in this beta.</p>
             <div className="impact-preview">
               <div><p className="eyebrow">Quantification</p><strong>{previewKg === null ? "Money only" : `${Math.round(previewKg).toLocaleString()} kg CO₂e funded`}</strong></div>
               <p>{previewKg === null ? "This organisation does not provide a reliable euro-to-CO₂ conversion used by this prototype." : `Based on Atmosfair's current published rate of €${ATMOSFAIR_EURO_PER_TONNE} per tonne. Funding is not the same as immediate verification, neutralisation or removal.`}</p>
@@ -1212,7 +1149,7 @@ function ContributionDialog({
           </div>
           <DialogFooter className="mt-6">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit"><Sprout /> Add to ledger</Button>
+            <Button type="submit" disabled={readingFile}><Sprout /> {readingFile?"Reading receipt…":"Add to ledger"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -1225,14 +1162,12 @@ function PoliciesView({
   onCountryChange,
   levels,
   onLevelChange,
-  temperature,
   score,
 }: {
   country: string;
   onCountryChange: (value: string) => void;
   levels: Record<PolicyKey, number>;
   onLevelChange: (key: PolicyKey, value: number) => void;
-  temperature: number;
   score: number;
 }) {
   return (
@@ -1259,7 +1194,8 @@ function PoliciesView({
       </section>
       <div className="scenario-grid">
         <section className="panel policy-controls">
-          <div className="section-heading"><div><p className="eyebrow">Educational scenario lab</p><h3>Turn policy ambition up</h3></div><span className="ledger-status">Illustrative</span></div>
+          <div className="section-heading"><div><p className="eyebrow">Explore policy priorities</p><h3>Build your policy reading list</h3></div><span className="ledger-status">Learning tool</span></div>
+          <p className="input-help">Set how much attention you want to give each topic. These controls express your interests, not real-world policy outcomes.</p>
           <div className="slider-list">
             {(Object.keys(policyLabels) as PolicyKey[]).map((key) => (
               <div className="policy-slider" key={key}>
@@ -1270,18 +1206,19 @@ function PoliciesView({
           </div>
         </section>
         <aside className="panel scenario-result">
-          <p className="eyebrow">Illustrative pathway</p>
-          <div className="scenario-temp"><strong>{temperature.toFixed(2)}°</strong><span>estimated 2100 warming</span></div>
+          <p className="eyebrow">Your exploration mix</p>
+          <div className="scenario-temp"><strong>{score}%</strong><span>average interest across five topics</span></div>
           <div className="scenario-meter"><span style={{ width: `${score}%` }} /></div>
-          <div className="scenario-stats"><span><b>{score}%</b>combined ambition</span><span><b>{(2.8 - temperature).toFixed(2)}°</b>below current-policy path</span></div>
-          <p className="fine-print">This simplified sketch demonstrates direction, not a scientific forecast. Policies overlap and depend on timing, design and enforcement.</p>
+          <ol className="policy-priorities">{(Object.keys(levels) as PolicyKey[]).filter(key=>levels[key]>0).sort((a,b)=>levels[b]-levels[a]).map(key=><li key={key}><b>{policyLabels[key].label}</b><span>{policyLabels[key].hint}</span></li>)}</ol>
+          {score===0&&<p className="input-help">Raise a topic to add it to your reading priorities.</p>}
+          <p className="fine-print">Average interest is the arithmetic mean of your sliders. It has no temperature or carbon conversion. En-ROADS models how policies interact.</p>
           <Button asChild variant="outline" className="w-full"><a href="https://en-roads.climateinteractive.org/" target="_blank" rel="noreferrer">Open En-ROADS model <ExternalLink /></a></Button>
         </aside>
       </div>
       <section className="country-section">
         <div className="section-heading country-heading">
           <div><p className="eyebrow">Country policy explorer</p><h3>High-leverage policy families</h3><p>Directional priorities only. National impact needs a country model and current policy detail.</p></div>
-          <Select value={country} onValueChange={onCountryChange}><SelectTrigger className="country-select"><SelectValue /></SelectTrigger><SelectContent>{Object.keys(countryPolicies).map((item) => <SelectItem value={item} key={item}>{item}</SelectItem>)}</SelectContent></Select>
+          <Select value={country} onValueChange={onCountryChange}><SelectTrigger aria-label="Policy country" className="country-select"><SelectValue /></SelectTrigger><SelectContent>{Object.keys(countryPolicies).map((item) => <SelectItem value={item} key={item}>{item}</SelectItem>)}</SelectContent></Select>
         </div>
         <div className="policy-context-note">
           <Info />
@@ -1310,6 +1247,7 @@ function PoliciesView({
             </article>
           ))}
         </div>
+        <div className="resource-grid">{policyResources[country].map(resource=><article key={resource.href}><span className="eyebrow">{resource.kind}</span><h4><a href={resource.href} target="_blank" rel="noreferrer">{resource.name} <ExternalLink /></a></h4><p>{resource.note}</p><small>Source reviewed {REVIEWED}</small></article>)}</div>
       </section>
     </>
   );
@@ -1332,7 +1270,9 @@ function ActView({
 }) {
   const ecosystemId = "ecosia-search";
   const ecosystemComplete = completedActions.includes(ecosystemId);
-  const actionProgress = Math.round(((signedPetitions.length + (ecosystemComplete ? 1 : 0)) / (petitions.length + 1)) * 100);
+  const [theme,setTheme]=useState("All topics");
+  const [organiser,setOrganiser]=useState("All organisers");
+  const shownPetitions=petitions.filter(p=>(theme==="All topics"||p.theme===theme)&&(organiser==="All organisers"||p.organiser===organiser));
   return (
     <>
       <WorkspaceHeading
@@ -1344,22 +1284,27 @@ function ActView({
       <div className="action-progress panel">
         <div className="action-progress-icon"><Sparkles /></div>
         <div><p className="eyebrow">This device</p><h3>Your action trail</h3><p>{signedPetitions.length} petitions and {ecosystemComplete ? 1 : 0} digital habit recorded.</p></div>
-        <div className="progress-block"><span>{actionProgress}%</span><Progress value={actionProgress} /></div>
+        <p className="input-help">Your participation is recorded here. Explore each demand before deciding to sign.</p>
       </div>
       <section className="petitions-section">
-        <div className="section-heading"><div><p className="eyebrow">Multiple organisers, one critical lens</p><h3>Petitions worth inspecting</h3><p>Links checked 10 September 2026. Each card shows the target, likely leverage and a reason to be cautious.</p></div></div>
+        <div className="section-heading"><div><p className="eyebrow">Multiple organisers, one critical lens</p><h3>Petitions worth inspecting</h3><p>Sources reviewed {REVIEWED}. Past decision windows are flagged. Campaign availability does not establish its effectiveness.</p></div></div>
+        <div className="campaign-filters"><Select value={theme} onValueChange={setTheme}><SelectTrigger aria-label="Filter campaigns by topic"><SelectValue /></SelectTrigger><SelectContent>{["All topics",...new Set(petitions.map(p=>p.theme))].map(value=><SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select><Select value={organiser} onValueChange={setOrganiser}><SelectTrigger aria-label="Filter campaigns by organiser"><SelectValue /></SelectTrigger><SelectContent>{["All organisers",...new Set(petitions.map(p=>p.organiser))].map(value=><SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select><span>{shownPetitions.length} campaigns</span></div>
+        {shownPetitions.length===0&&<p className="storage-notice">No campaigns match these filters. <button onClick={()=>{setTheme("All topics");setOrganiser("All organisers");}}>Clear filters</button></p>}
         <div className="petition-grid">
-          {petitions.map((petition, index) => {
+          {shownPetitions.map((petition, index) => {
             const complete = signedPetitions.includes(petition.id);
+            const review=campaignReviews[petition.id];
             return (
               <article className={`petition-card ${complete ? "completed" : ""}`} key={petition.id}>
                 <div className="petition-top"><span>Action {String(index + 1).padStart(2, "0")}</span><span>{petition.organiser}</span></div>
                 <h4>{petition.title}</h4><p>{petition.description}</p>
+                <div className="campaign-timing"><span className="ledger-status">{campaignStatus(review,today())}</span><p>{review.window}</p><small>Reviewed {review.reviewed} · next review by {review.reviewBy}</small></div>
                 <div className="petition-meta">
                   <div><span>Theme</span><b>{petition.theme}</b></div>
                   <div><span>Target</span><b>{petition.target}</b></div>
                   <div><span>Leverage</span><b>{petition.leverage}</b></div>
                 </div>
+                <details className="info-details"><summary>Context and another perspective</summary><p>{review.context}</p><a href={review.source} target="_blank" rel="noreferrer">{review.sourceLabel} <ExternalLink /></a></details>
                 <div className="petition-review">
                   <div><span>Why it may matter</span><p>{petition.why}</p></div>
                   <div><span>Critical read</span><p>{petition.caution}</p></div>

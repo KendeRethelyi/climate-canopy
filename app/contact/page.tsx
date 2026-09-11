@@ -1,0 +1,9 @@
+"use client";
+import { useState } from "react";
+import { InfoLayout } from "@/components/info-layout";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { CONTACT,REPOSITORY } from "@/lib/canopy";
+export default function Contact(){const [subject,setSubject]=useState("");const [message,setMessage]=useState("");return <InfoLayout title="Help this grow." intro="Report a problem, suggest a better source, or tell me how the app fits into your life."><section><h2>Contact Kende</h2><p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p><p>Use email for private feedback. For a reproducible bug or feature suggestion, <a href={`${REPOSITORY}/issues/new/choose`}>open a public GitHub issue</a>.</p></section><section><h2>Prepare feedback</h2><p>This form opens your email app. Nothing is submitted until you choose to send the message there. Please keep receipts and other personal records out of feedback.</p><form className="journal-fields" onSubmit={e=>{e.preventDefault();window.location.href=`mailto:${CONTACT}?subject=${encodeURIComponent(`Climate Canopy: ${subject}`)}&body=${encodeURIComponent(message)}`;}}><div className="field"><Label htmlFor="feedback-subject">Subject</Label><Input id="feedback-subject" required maxLength={120} value={subject} onChange={e=>setSubject(e.target.value)} /></div><div className="field"><Label htmlFor="feedback-message">What should improve?</Label><Textarea id="feedback-message" required maxLength={3000} rows={7} value={message} onChange={e=>setMessage(e.target.value)} placeholder="Page, what you expected, and what actually happened. For a data correction, include the source link." /></div><Button className="calm-action" type="submit">Open draft in your email app</Button></form></section></InfoLayout>;}

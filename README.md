@@ -1,65 +1,63 @@
 # Climate Canopy
 
-Climate Canopy is a personal climate ledger that turns a rough carbon baseline into practical reduction, contribution, policy, and civic-action paths.
+A warm, green personal climate journal. Estimate your footprint, run practical experiments, track contributions and explore civic action with a critical eye.
 
-The current release is an educational prototype. It deliberately keeps three ideas separate:
+[Public beta](https://climate-canopy-lab.thelivingpixel.chatgpt.site/) · [Methodology](https://climate-canopy-lab.thelivingpixel.chatgpt.site/methodology) · [Report an issue](https://github.com/LivingPixel-pixel/climate-canopy/issues)
 
-- estimated personal emissions
-- funded climate contributions
-- civic and political action
+## Beta 0.2 features
 
-Contributions are never subtracted from the footprint. Petition signatures are never assigned invented carbon savings.
+- Quick lifestyle bands and a detailed activity estimate with inspectable formulas and versioned history.
+- 1× and 2× contribution budgets at Atmosfair's published €30/tonne rate, separate from personal emissions.
+- Measurable experiments, targets, review dates, check-ins and evidence notes. A symbolic garden grows at one and five completed experiments.
+- Device-local contribution records, PDF/PNG/JPEG receipts, references, duplicate-reference protection and annual summaries.
+- JSON backup, validated restore with confirmation, scoped deletion and legacy migration.
+- Source-dated climate context, policy resources for four countries, multi-organiser campaigns with critical reviews and deadline warnings.
+- Responsive navigation, subdued moss buttons, methodology, privacy, contact and operator pages.
+- WebMCP tools for explicitly requested footprint, contribution and civic-action entries.
 
-## What is included
+## Important boundaries
 
-- a two-minute lifestyle estimate
-- a more detailed activity-based footprint test
-- category breakdowns and personalized next actions
-- a device-local contribution ledger with certificate-name evidence
-- a quantified Atmosfair estimate using its published EUR 30 per tonne rate
-- UNEP-aligned climate trajectory context
-- an interactive educational policy scenario
-- country-specific policy cards for Germany, the United States, India, and Brazil
-- current Greenpeace petitions and an Ecosia action path
-- responsive layouts for phone and laptop screens
-- WebMCP tools for footprint calculation, contributions, and civic actions
+This is an educational early beta, not a validated inventory or certification service. Most footprint factors remain documented prototype assumptions. No numeric confidence interval has been established. The electricity factor is CO₂-only generation data, not lifecycle CO₂e. See the public methodology.
 
-## Claim boundaries
+Donations are not subtracted from emissions. A funding estimate is not proof of neutralisation, atmospheric removal, retirement or additionality. Receipts and registry references are user-supplied, never automatically verified. Petition signatures and garden plants receive no carbon savings. Policy sliders express priorities, not temperature forecasts. There is no Ecosia partnership, account connection, payment processing or provider API.
 
-- Footprint results are estimates, not verified inventories.
-- The policy sliders are educational, not forecasts.
-- Only an organisation with a published money-to-impact rate is quantified.
-- A recorded certificate filename is evidence metadata, not certificate verification.
-- Data stays in the current browser's local storage.
+## Privacy and storage
 
-## Sources
+Journal records and receipts stay in IndexedDB in the current browser and origin. There are no accounts, cloud journal sync, app analytics or advertising. Hosting providers may process technical connection data; see the privacy page. Clearing browser data can erase the journal. Another device or domain has a separate journal. Backups include private receipts and notes and are not encrypted.
 
-- [German Environment Agency carbon calculator](https://uba.co2-rechner.de/en_GB/)
-- [German electricity emission factor for 2025](https://www.umweltbundesamt.de/themen/co2-emissionen-pro-kilowattstunde-strom-2025-nur)
-- [UK Government greenhouse gas conversion factors](https://www.gov.uk/government/collections/government-conversion-factors-for-company-reporting)
-- [UNEP Emissions Gap Report 2025](https://www.unep.org/resources/emissions-gap-report-2025)
-- [Atmosfair calculation notes](https://www.atmosfair.de/en/faqs/on_co2_calculation/)
-- [En-ROADS climate simulator](https://en-roads.climateinteractive.org/)
+Limits: 200 contributions, 300 experiments, 200 snapshots, 2 MB per receipt, 20 MB encoded receipt data per journal, 32 MB backup import. Keep original documents separately. Avoid editing the same journal in multiple tabs at once.
 
-## Run locally
+## Run and check
 
-Requirements: Node.js 22.13 or newer and pnpm 11.19.
+Node.js 22.13+ and pnpm 11.19 required.
 
-```powershell
+```sh
 pnpm install
 pnpm dev
 ```
 
-Then open `http://localhost:5173`.
+Open http://localhost:5173.
 
-Quality checks:
-
-```powershell
-pnpm run lint
+```sh
+pnpm test
+pnpm lint
 pnpm exec tsc --noEmit
-pnpm run build
+pnpm build
 ```
 
-## Open-source status
+The Next-compatible React app uses Sites/vinext and a Cloudflare Worker. The checked-in `.openai/hosting.json` identifies this deployment, not a reusable credential. Create your own Sites project and replace its identifier before deploying a fork.
 
-The codebase is prepared for a public repository, but a license has not been selected yet. Choose and add the intended license before describing the repository as open source.
+## Structure and contributing
+
+- `lib/canopy.ts`: versioned factors, calculations and schemas.
+- `lib/local-store.ts`: persistence, migration and receipt handling.
+- `lib/editorial.ts`: campaign review dates and policy resources.
+- `components/garden.tsx`: measured experiments and symbolic garden.
+- `app/methodology`: formulas, boundaries and primary sources.
+- `tests`: repeatable calculation and validation checks.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [data review guidance](docs/data-review.md). The most valuable next contribution is an independently reviewed, consistent factor set and uncertainty model. Accounts, provider verification and live feeds are future work.
+
+## License and art
+
+Code is licensed under [Apache-2.0](LICENSE). Copyright 2026 Kende Daniel Rethelyi and contributors. Dependencies and linked sources retain their own terms. Brand names do not imply endorsement. The garden art was AI-generated for this project; see [asset provenance](docs/assets.md).
