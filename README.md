@@ -4,6 +4,12 @@ A warm, green personal climate journal. Estimate your footprint, run practical e
 
 [Public beta](https://climate-canopy-lab.thelivingpixel.chatgpt.site/) · [Methodology](https://climate-canopy-lab.thelivingpixel.chatgpt.site/methodology) · [Report an issue](https://github.com/LivingPixel-pixel/climate-canopy/issues)
 
+## Why I built it
+
+I wanted a practical place to work out what I can change, try it and keep track of what I actually did. A footprint estimate is a starting point; the useful part is turning it into an experiment I can come back to.
+
+I set the product direction and developed the app with AI assistance: a local journal, inspectable calculations, recorded contributions and a garden that reflects completed experiments. This is an educational beta. The estimates are prototype assumptions, and a donation is never subtracted from personal emissions.
+
 ## Beta 0.2 features
 
 - Quick lifestyle bands and a detailed activity estimate with inspectable formulas and versioned history.
