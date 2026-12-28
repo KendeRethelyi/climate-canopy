@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const MODEL_VERSION = "0.2.0";
 export const REVIEWED = "2026-09-11";
-export const REPOSITORY = "https://github.com/LivingPixel-pixel/climate-canopy";
+export const REPOSITORY = "https://github.com/KendeRethelyi/climate-canopy";
 export const CONTACT = "kendedanielrethelyi@gmail.com";
 export const ATMOSFAIR_RATE = 30;
 export const MAX_RECEIPT_DATA = 20 * 1024 * 1024;

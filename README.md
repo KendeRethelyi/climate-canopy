@@ -2,7 +2,7 @@
 
 A warm, green personal climate journal. Estimate your footprint, run practical experiments, track contributions and explore civic action with a critical eye.
 
-[Public beta](https://climate-canopy-lab.thelivingpixel.chatgpt.site/) · [Methodology](https://climate-canopy-lab.thelivingpixel.chatgpt.site/methodology) · [Report an issue](https://github.com/LivingPixel-pixel/climate-canopy/issues)
+[Public beta](https://climate-canopy-lab.thelivingpixel.chatgpt.site/) · [Methodology](https://climate-canopy-lab.thelivingpixel.chatgpt.site/methodology) · [Report an issue](https://github.com/KendeRethelyi/climate-canopy/issues)
 
 ## Why I built it
 
